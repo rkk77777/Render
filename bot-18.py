@@ -109,10 +109,8 @@ def sb_patch(table: str, match_params: dict, payload: dict):
 
 def build_payment_instruction_text(tariff: dict) -> str:
     return (
-        f"Чтобы оплатить тариф переведите {tariff['price']}руб на номер +7 (938) 470-75-00 sber bank.
-"
-        f"В описании перевода напишите 5 цифр и ваш телеграмм айди.
-"
+        f"Чтобы оплатить тариф переведите {tariff['price']}руб на номер +7 (938) 470-75-00 sber bank.\n"
+        f"В описании перевода напишите 5 цифр и ваш телеграмм айди.\n"
         f"Напишите в поддержку:оплатил подписку, {tariff['label']}, код-5 цифр, мы выдадим вам ваш тариф."
     )
 
@@ -344,18 +342,11 @@ def build_start_text(user_id: int, sub: dict | None) -> str:
         status_line = "📊 Статус: ❌ Неактивна"
 
     return (
-        "⚡ <b>Maestro VPN</b>
-
-"
-        "🚀 Быстрый доступ по подписке и удобный Mini App
-"
-        "🎁 Бонусные дни по промокодам — только при активной подписке
-"
-        "🆘 Поддержка 24/7 и управление ключами в одном меню
-
-"
-        f"🆔 Ваш Telegram ID: <code>{user_id}</code>
-"
+        "⚡ <b>Maestro VPN</b>\n\n"
+        "🚀 Быстрый доступ по подписке и удобный Mini App\n"
+        "🎁 Бонусные дни по промокодам — только при активной подписке\n"
+        "🆘 Поддержка 24/7 и управление ключами в одном меню\n\n"
+        f"🆔 Ваш Telegram ID: <code>{user_id}</code>\n"
         f"{status_line}"
     )
 
@@ -408,19 +399,15 @@ async def sub_grant_cmd(update: Update, context: ContextTypes.DEFAULT_TYPE):
     exp_str = format_remaining(row.get("expires_at") if isinstance(row, dict) else (row[0].get("expires_at") if row else None))
 
     await update.message.reply_text(
-        f"✅ Подписка выдана пользователю <code>{target_uid}</code>
-"
-        f"Срок: <b>{exp_str or 'активна'}</b>
-"
+        f"✅ Подписка выдана пользователю <code>{target_uid}</code>\n"
+        f"Срок: <b>{exp_str or 'активна'}</b>\n"
         f"Устройств: <b>{devices}</b>",
         parse_mode="HTML",
     )
     try:
         await context.bot.send_message(
             chat_id=target_uid,
-            text=f"✅ Подписка активирована!
-Действует до: <b>{exp_str or 'активна'}</b>
-Устройств: <b>{devices}</b>",
+            text=f"✅ Подписка активирована!\nДействует до: <b>{exp_str or 'активна'}</b>\nУстройств: <b>{devices}</b>",
             parse_mode="HTML",
             reply_markup=main_keyboard(),
         )
@@ -453,15 +440,10 @@ async def button_handler(update: Update, context: ContextTypes.DEFAULT_TYPE):
             ]
         )
         await query.edit_message_text(
-            "💳 <b>Тарифы Maestro VPN</b>
-
-"
-            "• 1 месяц — <b>120 ₽</b> (до 4 устройств)
-"
-            "• 3 месяца — <b>299 ₽</b> (до 4 устройств)
-"
-            "• 6 месяцев — <b>539 ₽</b> (до 4 устройств)
-"
+            "💳 <b>Тарифы Maestro VPN</b>\n\n"
+            "• 1 месяц — <b>120 ₽</b> (до 4 устройств)\n"
+            "• 3 месяца — <b>299 ₽</b> (до 4 устройств)\n"
+            "• 6 месяцев — <b>539 ₽</b> (до 4 устройств)\n"
             "• 12 месяцев — <b>999 ₽</b> (до 5 устройств)",
             parse_mode="HTML",
             reply_markup=kb,
@@ -494,8 +476,7 @@ async def button_handler(update: Update, context: ContextTypes.DEFAULT_TYPE):
             await context.bot.send_message(
                 chat_id=ADMIN_CHAT_ID,
                 text=(
-                    f"Заявка от @{user.username or user.id} (ID: <code>{user.id}</code>)
-"
+                    f"Заявка от @{user.username or user.id} (ID: <code>{user.id}</code>)\n"
                     f"Тариф: <b>{tariff['full_label']}</b>"
                 ),
                 parse_mode="HTML",
@@ -541,9 +522,7 @@ async def button_handler(update: Update, context: ContextTypes.DEFAULT_TYPE):
 
         status_txt = f"✅ Активна ({format_remaining(sub.get('expires_at')) or str(sub.get('expires_at', ''))[:10]})"
         await query.edit_message_text(
-            f"⚙️ <b>Управление подпиской</b>
-
-Статус: <b>{status_txt}</b>",
+            f"⚙️ <b>Управление подпиской</b>\n\nСтатус: <b>{status_txt}</b>",
             parse_mode="HTML",
             reply_markup=manage_sub_keyboard(),
         )
@@ -578,9 +557,7 @@ async def button_handler(update: Update, context: ContextTypes.DEFAULT_TYPE):
             )
             return
         kb = InlineKeyboardMarkup([[InlineKeyboardButton("⬅️ Назад", callback_data="back_main")]])
-        await query.edit_message_text("🌐 <b>Серверы</b>
-
-• 🇩🇪 Германия — активен", parse_mode="HTML", reply_markup=kb)
+        await query.edit_message_text("🌐 <b>Серверы</b>\n\n• 🇩🇪 Германия — активен", parse_mode="HTML", reply_markup=kb)
 
     elif data == "menu_add_device":
         sub = get_user_sub(user.id)
@@ -610,8 +587,7 @@ async def button_handler(update: Update, context: ContextTypes.DEFAULT_TYPE):
         await query.message.reply_photo(
             photo=qr_img_url,
             caption=(
-                f"📲 <b>QR-код (Германия)</b>
-"
+                f"📲 <b>QR-код (Германия)</b>\n"
                 f"Устройств: <b>{sub.get('devices_limit', 4)}</b>"
             ),
             parse_mode="HTML",
