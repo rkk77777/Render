@@ -1,3 +1,4 @@
+import asyncio
 import os
 import uuid
 import secrets
@@ -423,6 +424,11 @@ async def text_message_handler(update: Update, context: ContextTypes.DEFAULT_TYP
 
 
 def main():
+    try:
+        asyncio.get_event_loop()
+    except RuntimeError:
+        asyncio.set_event_loop(asyncio.new_event_loop())
+
     app = Application.builder().token(BOT_TOKEN).build()
     app.add_handler(CommandHandler("start", start_cmd))
     app.add_handler(CallbackQueryHandler(button_handler))
