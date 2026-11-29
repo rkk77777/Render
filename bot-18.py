@@ -30,7 +30,6 @@ def clean_url(raw: str, default: str) -> str:
     if "https://" in val:
         idx = val.find("https://")
         val = val[idx:]
-        # Cut off markdown link leftovers if present
         for sep in ["]", ")", " "]:
             if sep in val:
                 val = val.split(sep, 1)[0]
@@ -50,6 +49,10 @@ MINI_APP_URL = clean_url(
 SUB_GATEWAY_URL = clean_url(
     os.environ.get("SUB_GATEWAY_URL", ""),
     "https://s-25411.de21.h1cloud.click",
+)
+RENDER_KEEPALIVE_URL = clean_url(
+    os.environ.get("RENDER_EXTERNAL_URL", "") or os.environ.get("KEEPALIVE_URL", ""),
+    "",
 )
 ADMIN_CHAT_ID = int(os.environ.get("ADMIN_CHAT_ID", "5922226163"))
 SUPPORT_URL = os.environ.get("SUPPORT_URL", "").strip() or f"tg://user?id={ADMIN_CHAT_ID}"
@@ -109,9 +112,9 @@ def sb_patch(table: str, match_params: dict, payload: dict):
 
 def build_payment_instruction_text(tariff: dict) -> str:
     return (
-        f"Чтобы оплатить тариф переведите {tariff['price']}руб на номер +7 (938) 470-75-00 sber bank.\n"
-        f"В описании перевода напишите 5 цифр и ваш телеграмм айди.\n"
-        f"Напишите в поддержку:оплатил подписку, {tariff['label']}, код-5 цифр, мы выдадим вам ваш тариф."
+        "Чтобы оплатить тариф, осуществите перевод по номеру карты  «2202208903979541»\n"
+        "Указав Telegram ID в сообщениях.\n"
+        "Прикрепите скриншот или .PDF в поддержку, выдача моментальная."
     )
 
 
@@ -184,6 +187,31 @@ def get_user_sub(user_id: int):
     except Exception as e:
         print("Sub fetch error:", e)
     return None
+
+
+def ensure_sub_credentials(sub_row: dict, rotate_uuid: bool = False) -> tuple[str, str]:
+    client_uuid = sub_row.get("client_uuid")
+    sub_token = sub_row.get("sub_token")
+    changed = False
+
+    if not client_uuid or rotate_uuid:
+        client_uuid = str(uuid.uuid4())
+        changed = True
+    if not sub_token or rotate_uuid:
+        sub_token = secrets.token_urlsafe(24)
+        changed = True
+
+    if changed and sub_row.get("user_id") is not None:
+        try:
+            sb_patch(
+                "vpn_subscriptions",
+                {"user_id": f"eq.{sub_row['user_id']}"},
+                {"client_uuid": client_uuid, "sub_token": sub_token},
+            )
+        except Exception as e:
+            print("Credential patch error:", e)
+
+    return client_uuid, sub_token
 
 
 def grant_or_extend_sub(user_id: int, delta: timedelta, devices_limit: int = 4, rotate_uuid: bool = False):
@@ -561,7 +589,7 @@ async def button_handler(update: Update, context: ContextTypes.DEFAULT_TYPE):
 
     elif data == "menu_add_device":
         sub = get_user_sub(user.id)
-        if not sub or not sub.get("is_active") or not sub.get("sub_token"):
+        if not sub or not sub.get("is_active"):
             kb = InlineKeyboardMarkup(
                 [
                     [InlineKeyboardButton("💳 Тарифы", callback_data="menu_tariffs")],
@@ -569,13 +597,22 @@ async def button_handler(update: Update, context: ContextTypes.DEFAULT_TYPE):
                 ]
             )
             await query.edit_message_text(
-                "❌ QR-код доступен только при активной подписке.",
+                "❌ Добавление устройства доступно только при активной подписке.",
                 parse_mode="HTML",
                 reply_markup=kb,
             )
             return
 
+        ensure_sub_credentials(sub, rotate_uuid=False)
         personal_sub_url = get_personal_sub_url(sub)
+        if not personal_sub_url:
+            await query.edit_message_text(
+                "❌ Не удалось сформировать ссылку подписки. Попробуйте перевыпустить код.",
+                parse_mode="HTML",
+                reply_markup=manage_sub_keyboard(),
+            )
+            return
+
         happ_link = build_happ_deeplink(personal_sub_url)
         qr_img_url = build_qr_url(happ_link)
         kb = InlineKeyboardMarkup(
@@ -584,15 +621,26 @@ async def button_handler(update: Update, context: ContextTypes.DEFAULT_TYPE):
                 [InlineKeyboardButton("⬅️ Назад", callback_data="menu_manage_sub")],
             ]
         )
-        await query.message.reply_photo(
-            photo=qr_img_url,
-            caption=(
-                f"📲 <b>QR-код (Германия)</b>\n"
-                f"Устройств: <b>{sub.get('devices_limit', 4)}</b>"
-            ),
-            parse_mode="HTML",
-            reply_markup=kb,
+        caption_text = (
+            f"📲 <b>Добавление устройства (Германия)</b>\n"
+            f"Устройств: <b>{sub.get('devices_limit', 4)}</b>\n\n"
+            f"Ссылка подписки:\n<code>{personal_sub_url}</code>\n\n"
+            f"Если кнопка «Перейти в Happ» не открыла приложение на iPhone — скопируйте ссылку выше и вставьте в Happ или Safari."
         )
+        try:
+            await query.message.reply_photo(
+                photo=qr_img_url,
+                caption=caption_text,
+                parse_mode="HTML",
+                reply_markup=kb,
+            )
+        except Exception as e:
+            print("QR photo send fallback:", e)
+            await query.message.reply_text(
+                caption_text,
+                parse_mode="HTML",
+                reply_markup=kb,
+            )
 
     elif data == "menu_promo":
         sub = get_user_sub(user.id)
@@ -636,6 +684,15 @@ async def text_message_handler(update: Update, context: ContextTypes.DEFAULT_TYP
     await update.message.reply_text("Выберите действие в меню:", reply_markup=main_keyboard())
 
 
+async def keepalive_loop(url: str, interval_seconds: int = 240):
+    while True:
+        await asyncio.sleep(interval_seconds)
+        try:
+            await asyncio.to_thread(requests.get, url, timeout=10)
+        except Exception as e:
+            print("Keepalive ping error:", e)
+
+
 async def post_init(application: Application):
     commands = [
         BotCommand("start", "Главное меню и статус подписки"),
@@ -645,6 +702,9 @@ async def post_init(application: Application):
         await application.bot.set_my_commands(commands)
     except Exception as e:
         print("set_my_commands error:", e)
+
+    if RENDER_KEEPALIVE_URL:
+        asyncio.create_task(keepalive_loop(RENDER_KEEPALIVE_URL, interval_seconds=240))
 
 
 def main():
