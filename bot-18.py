@@ -611,14 +611,20 @@ def create_payment_record(user_id: int, username: str | None, tariff_key: str, t
     if ADMIN_CHAT_ID is None:
         raise OperationFailedError("admin_unconfigured", "ADMIN_CHAT_ID is not configured")
     payment_id = f"pay_{uuid.uuid4().hex[:16]}"
+    amount = int(tariff["price"])
+    days = int(tariff["days"])
+    devices = int(tariff["devices"])
     payload = {
         "payment_id": payment_id,
         "user_id": int(user_id),
+        "telegram_id": int(user_id),
         "username": username or "",
         "tariff_key": tariff_key,
-        "amount_rub": int(tariff["price"]),
-        "days": int(tariff["days"]),
-        "devices_limit": int(tariff["devices"]),
+        "plan_name": tariff_key,
+        "amount_rub": amount,
+        "amount": amount,
+        "days": days,
+        "devices_limit": devices,
         "status": "pending",
     }
     saved = sb_upsert("payments", payload, on_conflict="payment_id")
